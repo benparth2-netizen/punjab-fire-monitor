@@ -1,0 +1,40 @@
+# One-off: downloads past-season CREAMS bulletins (2023-2025) for the village analysis.
+# Saves bulletin text to data/history/. Does not change the dashboard.
+name: Fetch past seasons
+
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "Seasons to fetch"
+        default: "2023 2024 2025"
+  push:
+    paths:
+      - "pipeline/fetch_history.py"
+      - ".github/workflows/history.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install PDF reader
+        run: sudo apt-get update -q && sudo apt-get install -y -q poppler-utils curl
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Fetch past bulletins
+        run: python pipeline/fetch_history.py ${{ inputs.years || '2023 2024 2025' }}
+      - name: Save to the repository
+        if: always()
+        run: |
+          git config user.name "dashboard-bot"
+          git config user.email "dashboard-bot@users.noreply.github.com"
+          git add -A data/history
+          git diff --cached --quiet && echo "Nothing new" && exit 0
+          git commit -m "Past-season bulletins $(date -u +'%Y-%m-%d %H:%M') UTC"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 10; done
